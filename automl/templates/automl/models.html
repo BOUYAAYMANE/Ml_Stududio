@@ -1,0 +1,46 @@
+{% extends 'automl/base.html' %}
+{% block title %}Registre des modèles{% endblock %}
+{% block nav_models %}on{% endblock %}
+{% block content %}
+<div class="wrap">
+  <div class="head" style="padding-top:34px">
+    <div>
+      <div class="lbl">Registre</div>
+      <h1 class="display" style="margin-top:8px">Modèles entraînés</h1>
+      <p class="lead" style="margin-top:10px">Chaque modèle est un fichier <span class="mono">.joblib</span> autonome : préparation des données et algorithme entraîné. Utilisable ici ou avec <span class="mono">utiliser_modele.py</span>.</p>
+    </div>
+    <div class="meta"><div><div class="big">{{ items|length }}</div><div class="lbl" style="margin-top:6px">Modèles</div></div></div>
+  </div>
+
+  <section class="sec">
+    {% if items %}
+    <div style="display:flex;gap:12px;margin-bottom:var(--s5);flex-wrap:wrap">
+      <div style="flex:1;min-width:220px;max-width:380px"><label class="sr" for="reg-q">Rechercher</label><input type="search" id="reg-q" placeholder="Rechercher un algorithme, une cible, un dataset…"></div>
+      <div style="width:200px"><label class="sr" for="reg-task">Type</label><select id="reg-task"><option value="">Tous les types</option><option value="classification">Classification</option><option value="regression">Régression</option></select></div>
+    </div>
+    <div class="scroll"><table class="tbl" id="reg">
+      <thead><tr><th>Modèle</th><th>Cible</th><th>Dataset</th><th>Performance</th><th>Fichier</th><th>Entraîné</th><th></th></tr></thead>
+      <tbody>
+      {% for it in items %}
+        <tr data-task="{{ it.m.run.tache }}" data-q="{{ it.m.nom_algo|lower }} {{ it.m.run.cible|lower }} {{ it.m.run.dataset.nom|lower }}">
+          <td><b>{{ it.m.nom_algo }}</b> {% if it.m.meilleur %}<span class="chip ac">meilleur</span>{% endif %}<br><span class="lbl">#{{ it.m.id }} · <a href="{% url 'run' it.m.run.id %}" class="linkish">expérience {{ it.m.run.id }}</a></span></td>
+          <td>{{ it.m.run.cible }}<br><span class="chip">{{ it.m.run.tache }}</span></td>
+          <td>{{ it.m.run.dataset.nom }}</td>
+          <td style="min-width:170px"><div style="display:flex;align-items:baseline;gap:8px"><span class="med" style="font-size:22px">{{ it.m.score|floatformat:3 }}</span><span class="lbl">{{ it.label }}</span></div>
+            <div class="meter thin" style="margin:6px 0 4px"><b style="width:{% widthratio it.m.score 1 100 %}%"></b></div>
+            <span class="lbl">{{ it.sec_label }} {{ it.secondaire|floatformat:3|default:"–" }}</span></td>
+          <td class="n" style="font-size:12px">{{ it.fichier }}<br><span class="mute">{{ it.taille }}</span></td>
+          <td class="n mute">{{ it.m.cree_le|date:"d/m/Y H:i" }}</td>
+          <td class="right" style="white-space:nowrap"><a class="btn btn-sm btn-accent" href="{% url 'model_download' it.m.id %}">↓ Exporter</a> <a class="btn btn-sm" href="{% url 'predict' it.m.id %}">Prédire</a></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    <div class="empty hidden" id="reg-none">Aucun modèle ne correspond à cette recherche.</div>
+    {% else %}
+    <div class="empty"><div class="display">Le registre est vide.</div>Importez un dataset et lancez une expérience : chaque modèle entraîné sera enregistré ici.
+      <div style="margin-top:16px"><a class="btn btn-accent" href="{% url 'home' %}">Importer des données</a></div></div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

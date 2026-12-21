@@ -1,0 +1,99 @@
+{% extends 'automl/base.html' %}
+{% block title %}Prédiction · {{ target }}{% endblock %}
+{% block nav_predict %}on{% endblock %}
+{% block content %}
+<div class="wrap">
+  <div class="crumbs"><a href="{% url 'models' %}">Registre</a> / <span>Modèle {{ modele.id }}</span></div>
+  <div class="head">
+    <div>
+      <div class="lbl">Inférence</div>
+      <h1 class="display" style="margin-top:8px">Prédire « {{ target }} »</h1>
+    </div>
+    <div class="meta">
+      <div><div class="big">{{ modele.score|floatformat:3 }}</div><div class="lbl" style="margin-top:6px">{{ metrique }} du modèle</div></div>
+    </div>
+  </div>
+
+  <div class="cols-2" style="align-items:start;border-top:1px solid var(--ink);padding-top:var(--s5)">
+    <!-- entrée -->
+    <div>
+      <div class="sec-h"><span class="no">01</span><h2>Modèle</h2></div>
+      <div class="field"><label for="model-switch">Modèle utilisé</label>
+        <select id="model-switch">
+          {% for t in tous %}<option value="{{ t.id }}" data-url="{% url 'predict' t.id %}" {% if t.id == modele.id %}selected{% endif %}>#{{ t.id }} · {{ t.nom_algo }} → {{ t.run.cible }} ({{ t.run.dataset.nom }})</option>{% endfor %}
+        </select></div>
+      <dl class="kv-list" style="margin-top:16px">
+        <dt>Algorithme</dt><dd>{{ modele.nom_algo }}</dd>
+        <dt>Type</dt><dd>{{ task }}</dd>
+        <dt>Fichier</dt><dd>{{ taille }}</dd>
+        <dt>Colonnes attendues</dt><dd style="font-family:var(--f-ui)"><div class="tag-row">{% for f in features %}<span class="chip">{{ f }}</span>{% endfor %}</div></dd>
+      </dl>
+
+      <div class="sec-h" style="margin-top:var(--s6)"><span class="no">02</span><h2>Données sans label</h2></div>
+      <form method="post" enctype="multipart/form-data" id="pform">
+        {% csrf_token %}
+        <div class="mini-dz" id="pdz" role="button" aria-label="Déposer le fichier à prédire">
+          <input type="file" name="fichier" id="pfile" class="sr" tabindex="-1" accept=".csv,.tsv,.txt,.xlsx,.xls" required>
+          <div class="display" style="font-size:22px">Déposez le fichier à prédire</div>
+          <p class="mute" style="margin-top:6px;font-size:12.5px">Mêmes colonnes que ci-dessus, <b>sans « {{ target }} »</b>. CSV ou Excel.</p>
+        </div>
+        <div id="pinfo" class="hidden" style="margin-top:14px">
+          <div class="lbl">Fichier choisi</div>
+          <div class="n" id="pname" style="margin:4px 0 12px"></div>
+          <div class="tag-row" id="pcheck"></div>
+        </div>
+        <button class="btn btn-accent btn-lg" id="pgo" type="submit" style="margin-top:18px" {% if not pred %}disabled{% endif %}>Générer les prédictions →</button>
+        <noscript><p class="mute" style="margin-top:8px">JavaScript désactivé : le bouton reste actif après sélection du fichier.</p></noscript>
+      </form>
+    </div>
+
+    <!-- sortie -->
+    <div>
+      <div class="sec-h"><span class="no">03</span><h2>Résultat</h2></div>
+      {% if pred %}
+      <div class="dark fade-in" style="padding:var(--s5)">
+        <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap">
+          <div><div class="big">{{ pred.nb_lignes }}</div><div class="lbl" style="margin-top:6px">lignes prédites · {{ pred.nom_entree }}</div></div>
+          <a class="btn btn-accent" href="{% url 'prediction_download' pred.id %}">↓ Télécharger le CSV</a>
+        </div>
+        <hr class="sep" style="margin:20px 0">
+        <div class="lbl" style="margin-bottom:10px">{% if task == 'classification' %}Répartition des classes prédites{% else %}Résumé des valeurs prédites{% endif %}</div>
+        <div class="hbars">
+          {% for k, v, pct in repartition %}
+          <div class="hb {% if forloop.first %}top{% endif %}" style="color:#EDEAE0"><span>{{ k }}</span>{% if task == 'classification' %}<span class="bar-bg" style="background:#2c2a22"><i style="width:{{ pct }}%;background:{% if forloop.first %}var(--accent){% else %}#EDEAE0{% endif %}"></i></span><em style="color:#928E7F">{{ v }} · {{ pct }}%</em>{% else %}<span></span><em style="color:#EDEAE0">{{ v }}</em>{% endif %}</div>
+          {% endfor %}
+        </div>
+      </div>
+      {% else %}
+      <div class="empty"><div class="display">En attente d'un fichier.</div>Les prédictions s'afficheront ici, avec un fichier CSV à télécharger.</div>
+      {% endif %}
+
+      {% if historique %}
+      <div class="lbl" style="margin:var(--s6) 0 8px">Historique avec ce modèle</div>
+      <table class="tbl compact"><tbody>
+        {% for h in historique %}<tr><td>{{ h.nom_entree }}</td><td class="num">{{ h.nb_lignes }} lignes</td><td class="n mute">{{ h.cree_le|date:"d/m H:i" }}</td><td class="right"><a class="linkish" href="{% url 'prediction_download' h.id %}">↓ CSV</a></td></tr>{% endfor %}
+      </tbody></table>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if pred %}
+  <section class="sec" style="margin-top:var(--s6)">
+    <div class="sec-h"><span class="no">04</span><h2>Aperçu</h2><span class="aside lbl">15 premières lignes</span></div>
+    <div class="scroll"><table class="tbl compact">
+      <thead><tr>{% for c in colonnes %}<th {% if forloop.counter0 in hl %}style="color:var(--accent);border-bottom-color:var(--accent)"{% endif %}>{{ c }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for l in lignes %}<tr>{% for v in l %}<td class="n" {% if forloop.counter0 in hl %}style="color:var(--accent-deep);font-weight:600;background:var(--accent-wash)"{% endif %}>{{ v }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+    </table></div>
+  </section>
+  {% endif %}
+
+  <section class="sec" style="margin-top:var(--s6)">
+    <div class="sec-h"><span class="no">{% if pred %}05{% else %}04{% endif %}</span><h2>Utiliser le modèle hors de l'application</h2></div>
+    <div class="cols-2" style="align-items:center">
+      <p class="mute">Le fichier exporté fonctionne seul : <span class="mono">python utiliser_modele.py modele.joblib nouvelles_donnees.csv</span>. N'ouvrez que des fichiers .joblib que vous avez créés vous-même.</p>
+      <div><a class="btn btn-ink" href="{% url 'model_download' modele.id %}">↓ Exporter le modèle (.joblib)</a></div>
+    </div>
+  </section>
+</div>
+{{ features|json_script:"expected" }}
+{% endblock %}

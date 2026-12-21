@@ -1,0 +1,138 @@
+{% extends 'automl/base.html' %}
+{% block title %}Espace de travail{% endblock %}
+{% block nav_home %}on{% endblock %}
+{% block content %}
+<div class="wrap">
+  <div class="head" style="padding-top:34px">
+    <div>
+      <div class="lbl">Espace de travail</div>
+      <h1 class="display" style="margin-top:8px">Du fichier de données<br>au modèle prêt à prédire.</h1>
+    </div>
+    <div class="meta">
+      <div><div class="big">{{ stats.datasets }}</div><div class="lbl" style="margin-top:6px">Datasets</div></div>
+      <div><div class="big">{{ stats.runs }}</div><div class="lbl" style="margin-top:6px">Expériences</div></div>
+      <div><div class="big">{{ stats.modeles }}</div><div class="lbl" style="margin-top:6px">Modèles</div></div>
+      <div><div class="big">{{ stats.predictions }}</div><div class="lbl" style="margin-top:6px">Prédictions</div></div>
+    </div>
+  </div>
+
+  <!-- B. Import -->
+  <section class="sec cols-7-5" aria-labelledby="h-import">
+    <div>
+      <div class="sec-h"><span class="no">01</span><h2 id="h-import">Importer des données</h2></div>
+      <form id="intake-form" method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        <div class="intake" id="intake" role="button" tabindex="0" aria-label="Déposer ou choisir un fichier de données">
+          <input type="file" name="fichier" id="intake-file" class="sr" accept=".csv,.tsv,.txt,.xlsx,.xls" tabindex="-1">
+          <div id="intake-idle" style="display:flex;flex-direction:column;justify-content:space-between;flex:1;gap:28px">
+            <div>
+              <div class="lbl">Étape 1 · Dépôt</div>
+              <div class="display" style="font-size:clamp(26px,3vw,38px);margin-top:10px">Déposez un fichier ici,<br>ou cliquez pour le choisir.</div>
+            </div>
+            <div>
+              <div class="formats">
+                <span class="chip dk">.csv</span><span class="chip dk">.tsv</span><span class="chip dk">.txt</span><span class="chip dk">.xlsx</span><span class="chip dk">.xls</span>
+                <span class="chip">50 Mo max</span>
+              </div>
+              <p class="mute" style="margin-top:10px;font-size:12.5px">Séparateur et encodage détectés automatiquement. La première ligne doit contenir les noms de colonnes.</p>
+            </div>
+          </div>
+          <div id="intake-busy" class="hidden" style="flex:1;display:flex;flex-direction:column;justify-content:space-between;gap:20px">
+            <div>
+              <div class="lbl" id="f-stage">Envoi en cours…</div>
+              <div class="display" style="font-size:28px;margin-top:8px;word-break:break-all" id="f-name"></div>
+              <div class="tag-row" style="margin-top:12px"><span class="chip" id="f-type"></span><span class="chip" id="f-size"></span></div>
+              <div class="progress"><b id="f-bar"></b></div>
+              <div class="lbl" id="f-pct"></div>
+            </div>
+            <div class="peek hidden" id="f-peek" aria-label="Aperçu des premières lignes"></div>
+          </div>
+        </div>
+      </form>
+    </div>
+
+    <div>
+      <div class="sec-h"><span class="no">02</span><h2>Activité récente</h2>
+        {% if dernier %}<a class="btn btn-sm aside" href="{% url 'dataset' dernier.id %}#experience">Nouvelle expérience →</a>{% endif %}</div>
+      {% if activite %}
+      <ul class="ledger">
+        {% for a in activite %}
+        <li>
+          <span class="lbl">{{ a.type }}</span>
+          <a href="{{ a.url }}"><b>{{ a.titre }}</b><br><small class="mute">{{ a.detail }}</small></a>
+          <span class="lbl" title="{{ a.date|date:'d/m/Y H:i' }}">{{ a.date|date:"d/m H:i" }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="empty"><div class="display">Rien pour l'instant.</div>Importez un premier fichier pour démarrer une expérience.</div>
+      {% endif %}
+    </div>
+  </section>
+
+  <!-- Datasets -->
+  <section class="sec">
+    <div class="sec-h"><span class="no">03</span><h2>Datasets</h2></div>
+    {% if datasets %}
+    <div class="scroll"><table class="tbl">
+      <thead><tr><th>Fichier</th><th class="num">Lignes</th><th class="num">Colonnes</th><th>Qualité</th><th>Importé</th><th></th></tr></thead>
+      <tbody>
+      {% for d in datasets %}
+        <tr>
+          <td><a class="linkish" href="{% url 'dataset' d.id %}"><b>{{ d.nom }}</b></a></td>
+          <td class="num">{{ d.analyse.n_lignes|default:"–" }}</td><td class="num">{{ d.analyse.n_colonnes|default:"–" }}</td>
+          <td style="min-width:130px">{% if d.analyse.qualite %}<div style="display:flex;align-items:center;gap:10px"><div class="meter" style="flex:1"><b style="width:{{ d.analyse.qualite.score }}%"></b></div><span class="n">{{ d.analyse.qualite.score }}</span></div>{% else %}<span class="mute">–</span>{% endif %}</td>
+          <td class="n mute">{{ d.cree_le|date:"d/m/Y H:i" }}</td>
+          <td class="right"><a class="btn btn-sm" href="{% url 'dataset' d.id %}#experience">Expérience →</a></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}<div class="empty"><div class="display">Aucun dataset.</div>Les fichiers importés apparaîtront ici avec leur indice de qualité.</div>{% endif %}
+  </section>
+
+  <!-- Expériences -->
+  <section class="sec">
+    <div class="sec-h"><span class="no">04</span><h2>Expériences</h2></div>
+    {% if runs %}
+    <div class="scroll"><table class="tbl">
+      <thead><tr><th>Dataset → cible</th><th>Type</th><th>Meilleur modèle</th><th class="num">Score</th><th class="num">Modèles</th><th>Statut</th><th>Date</th></tr></thead>
+      <tbody>
+      {% for r in runs %}
+        <tr class="clickable" onclick="location.href='{% url 'run' r.id %}'">
+          <td><a class="linkish" href="{% url 'run' r.id %}">{{ r.dataset.nom }} → <b>{{ r.cible }}</b></a></td>
+          <td><span class="chip">{{ r.tache }}</span></td>
+          <td>{{ r.best.nom_algo|default:"–" }}</td>
+          <td class="num">{% if r.best %}<span class="mute">{{ r.metrique }}</span> {{ r.best.score|floatformat:3 }}{% endif %}</td>
+          <td class="num">{{ r.modeles.all|length }}</td>
+          <td><span class="dot good"></span>Terminée</td>
+          <td class="n mute">{{ r.cree_le|date:"d/m H:i" }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}<div class="empty"><div class="display">Aucune expérience.</div>Choisissez une cible et des algorithmes depuis un dataset.</div>{% endif %}
+  </section>
+
+  <!-- Modèles -->
+  <section class="sec">
+    <div class="sec-h"><span class="no">05</span><h2>Derniers modèles</h2><a class="linkish aside" href="{% url 'models' %}">Voir le registre complet →</a></div>
+    {% if recents %}
+    <div class="scroll"><table class="tbl">
+      <thead><tr><th>Algorithme</th><th>Cible</th><th class="num">Score</th><th>Entraîné</th><th></th></tr></thead>
+      <tbody>
+      {% for m in recents %}
+        <tr>
+          <td><b>{{ m.nom_algo }}</b> {% if m.meilleur %}<span class="chip ac">meilleur</span>{% endif %}</td>
+          <td>{{ m.run.cible }}</td>
+          <td class="num"><span class="mute">{{ m.metrique }}</span> {{ m.score|floatformat:3 }}</td>
+          <td class="n mute">{{ m.cree_le|date:"d/m H:i" }}</td>
+          <td class="right"><a class="btn btn-sm" href="{% url 'model_download' m.id %}">↓ .joblib</a> <a class="btn btn-sm btn-ghost" href="{% url 'predict' m.id %}">Prédire</a></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}<div class="empty"><div class="display">Aucun modèle exporté.</div>Les modèles entraînés sont enregistrés ici automatiquement.</div>{% endif %}
+  </section>
+</div>
+{% endblock %}

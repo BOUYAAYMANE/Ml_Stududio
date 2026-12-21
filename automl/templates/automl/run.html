@@ -1,0 +1,94 @@
+{% extends 'automl/base.html' %}
+{% block title %}Résultats · {{ run.cible }}{% endblock %}
+{% block nav_home %}on{% endblock %}
+{% block content %}
+<div class="wrap">
+  <div class="crumbs"><a href="{% url 'home' %}">Espace de travail</a> / <a href="{% url 'dataset' run.dataset.id %}">{{ run.dataset.nom }}</a> / <span>Expérience {{ run.id }}</span></div>
+  <div class="head">
+    <div>
+      <div class="lbl">Évaluation · {% if run.tache == 'classification' %}classification{% else %}régression{% endif %}</div>
+      <h1 class="display" style="margin-top:8px">Prédire « {{ run.cible }} »</h1>
+    </div>
+    <div class="meta">
+      <div><div class="big">{{ modeles|length }}</div><div class="lbl" style="margin-top:6px">Modèles</div></div>
+      <div><div class="big">{{ best.score|floatformat:3 }}</div><div class="lbl" style="margin-top:6px">Meilleur {{ metrique }}</div></div>
+      <div><div class="big">{{ rapport.n_features|default:"–" }}</div><div class="lbl" style="margin-top:6px">Variables finales</div></div>
+    </div>
+  </div>
+
+  <!-- 01 classement -->
+  <section class="sec">
+    <div class="sec-h"><span class="no">01</span><h2>Classement des modèles</h2><span class="aside lbl">Mesures sur le jeu de test · cliquez une ligne</span></div>
+    <div class="scroll"><table class="tbl" id="board">
+      <thead><tr>
+        <th></th><th>Modèle</th><th>{{ metrique }}</th>
+        {% if run.tache == 'classification' %}<th class="num">Accuracy</th><th class="num">Précision</th><th class="num">Rappel</th><th class="num">F1</th><th class="num">AUC</th>
+        {% else %}<th class="num">R²</th><th class="num">MAE</th><th class="num">MSE</th><th class="num">RMSE</th>{% endif %}
+        <th class="num">Temps</th><th></th>
+      </tr></thead>
+      <tbody>
+      {% for m in modeles %}
+        <tr class="clickable {% if m.meilleur %}is-best{% endif %}" data-id="{{ m.id }}">
+          <td class="rank">{{ forloop.counter }}</td>
+          <td><b>{{ m.nom_algo }}</b>{% if m.meilleur %} <span class="chip ac">meilleur</span>{% endif %}{% if m.surapprentissage %} <span class="chip" title="Écart important entre entraînement et test">surapprentissage ?</span>{% endif %}</td>
+          <td style="min-width:120px"><div class="lb-bar"><b style="width:{% widthratio m.score 1 100 %}%"></b></div></td>
+          {% if run.tache == 'classification' %}
+            <td class="num">{{ m.metriques.accuracy|floatformat:3 }}</td><td class="num">{{ m.metriques.precision|floatformat:3 }}</td>
+            <td class="num">{{ m.metriques.recall|floatformat:3 }}</td><td class="num {% if m.meilleur %}best{% endif %}">{{ m.metriques.f1|floatformat:3 }}</td>
+            <td class="num">{{ m.metriques.auc|floatformat:3|default:"–" }}</td>
+          {% else %}
+            <td class="num {% if m.meilleur %}best{% endif %}">{{ m.metriques.r2|floatformat:3 }}</td><td class="num">{{ m.metriques.mae|floatformat:2 }}</td>
+            <td class="num">{{ m.metriques.mse|floatformat:2|default:"–" }}</td><td class="num">{{ m.metriques.rmse|floatformat:2 }}</td>
+          {% endif %}
+          <td class="num mute">{{ m.temps }} s</td>
+          <td class="right" style="white-space:nowrap"><a class="btn btn-sm btn-ghost" href="{% url 'model_download' m.id %}">↓</a> <a class="btn btn-sm btn-ghost" href="{% url 'predict' m.id %}">Prédire</a></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+  </section>
+
+  <!-- 02 instrument -->
+  <section class="sec" style="padding-bottom:0">
+    <div class="sec-h"><span class="no">02</span><h2>Instrument de lecture</h2></div>
+  </section>
+  <div class="dark" style="padding:var(--s6)" id="panel"><noscript>Activez JavaScript pour afficher les courbes et la matrice de confusion.</noscript></div>
+
+  <!-- 03 traçabilité -->
+  <section class="sec" style="margin-top:var(--s6)">
+    <div class="sec-h"><span class="no">03</span><h2>Traçabilité des données</h2><span class="aside lbl">{{ rapport.n_initial }} lignes → {{ rapport.n_utilisees }} utilisées</span></div>
+    <div class="cols-7-5">
+      <ol class="trace">
+        {% for t in rapport.trace %}
+        <li class="{% if t.actif %}on{% else %}off{% endif %}"><b>{{ t.etape }}</b><small>{{ t.detail }}</small><em>{{ t.impact }}</em></li>
+        {% empty %}
+        {% for e in rapport.etapes %}<li class="on"><b>Étape {{ forloop.counter }}</b><small>{{ e }}</small><em></em></li>{% endfor %}
+        {% endfor %}
+      </ol>
+      <div>
+        <div class="lbl" style="margin-bottom:8px">Variables utilisées ({{ rapport.colonnes_utilisees|length }})</div>
+        <div class="tag-row">{% for c in rapport.colonnes_utilisees %}<span class="chip">{{ c }}</span>{% endfor %}</div>
+        {% if rapport.supprimees %}
+          <div class="lbl" style="margin:18px 0 8px">Ignorées automatiquement</div>
+          <div class="tag-row">{% for c, r in rapport.supprimees %}<span class="chip" title="{{ r }}">{{ c }}</span>{% endfor %}</div>
+        {% endif %}
+        {% if rapport.exclues %}
+          <div class="lbl" style="margin:18px 0 8px">Exclues par vous</div>
+          <div class="tag-row">{% for c in rapport.exclues %}<span class="chip">{{ c }}</span>{% endfor %}</div>
+        {% endif %}
+        {% if rapport.classes %}
+          <div class="lbl" style="margin:18px 0 8px">Classes</div>
+          <div class="tag-row">{% for c in rapport.classes %}<span class="chip ac">{{ c }}</span>{% endfor %}</div>
+        {% endif %}
+        {% for i in rapport.ignores %}<div class="notice" style="margin-top:14px">{{ i }}</div>{% endfor %}
+      </div>
+    </div>
+  </section>
+
+  <div style="display:flex;gap:10px;flex-wrap:wrap">
+    <a class="btn btn-ink" href="{% url 'dataset' run.dataset.id %}#experience">Nouvelle expérience sur ce dataset</a>
+    <a class="btn" href="{% url 'models' %}">Ouvrir le registre des modèles</a>
+  </div>
+</div>
+{{ payload|json_script:"models-data" }}
+{% endblock %}

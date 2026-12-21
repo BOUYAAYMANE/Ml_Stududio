@@ -1,0 +1,36 @@
+{% load static %}<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}ML Studio{% endblock %} · ML Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'automl/app.css' %}">
+</head>
+<body>
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="{% url 'home' %}"><i></i>ML Studio</a>
+    <nav class="nav" aria-label="Navigation principale">
+      <a href="{% url 'home' %}" class="{% block nav_home %}{% endblock %}">Espace de travail</a>
+      <a href="{% url 'models' %}" class="{% block nav_models %}{% endblock %}">Registre des modèles</a>
+      <a href="{% url 'predict_index' %}" class="{% block nav_predict %}{% endblock %}">Prédiction</a>
+    </nav>
+    <span class="spacer"></span>
+    <a class="btn btn-sm btn-accent" href="{% url 'home' %}#intake">+ <span class="t">Nouveau dataset</span></a>
+  </div>
+</header>
+
+<div class="toasts" id="toasts" role="status" aria-live="polite">
+  {% for m in messages %}<div class="toast {{ m.tags }}" data-flash="{{ m.tags }}"><span>{{ m }}</span><button class="x" type="button" aria-label="Fermer">×</button></div>{% endfor %}
+</div>
+
+<main>{% block content %}{% endblock %}</main>
+
+<script src="{% static 'automl/charts.js' %}"></script>
+<script src="{% static 'automl/app.js' %}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,256 @@
+{% extends 'automl/base.html' %}
+{% block title %}{{ ds.nom }}{% endblock %}
+{% block nav_home %}on{% endblock %}
+{% block content %}
+<div class="wrap">
+  <div class="crumbs"><a href="{% url 'home' %}">Espace de travail</a> / <span>Dataset</span></div>
+  <div class="head">
+    <div>
+      <h1 class="display" style="word-break:break-word">{{ ds.nom }}</h1>
+      <div class="tag-row" style="margin-top:12px">
+        <span class="chip">{{ taille }}</span><span class="chip">{{ a.n_lignes }} lignes × {{ a.n_colonnes }} colonnes</span>
+        <span class="chip">importé le {{ ds.cree_le|date:"d/m/Y H:i" }}</span>
+      </div>
+    </div>
+    <form method="post" action="{% url 'dataset_delete' ds.id %}" onsubmit="return confirm('Supprimer ce dataset et tous ses modèles ?')">
+      {% csrf_token %}<button class="btn btn-sm btn-ghost">Supprimer le dataset</button>
+    </form>
+  </div>
+
+  <div class="tabs" role="tablist" aria-label="Protocole">
+    <button class="tab" role="tab" data-pane="analyse" aria-selected="true"><b>01</b> Analyse</button>
+    <button class="tab" role="tab" data-pane="preparation" aria-selected="false"><b>02</b> Préparation</button>
+    <button class="tab" role="tab" data-pane="experience" aria-selected="false"><b>03</b> Expérience</button>
+  </div>
+
+  <!-- ================= 01 ANALYSE ================= -->
+  <section class="pane" id="analyse" role="tabpanel">
+    <div class="cols-4" style="margin-bottom:var(--s6)">
+      <div><div class="big">{{ a.n_lignes }}</div><div class="lbl" style="margin-top:8px">Lignes</div></div>
+      <div><div class="big">{{ a.n_colonnes }}</div><div class="lbl" style="margin-top:8px">Colonnes</div>
+        <div class="meter thin" style="margin-top:10px" title="{{ a.n_numeriques }} numériques / {{ a.n_categorielles }} catégorielles"><b style="width:{% widthratio a.n_numeriques a.n_colonnes 100 %}%"></b></div>
+        <div class="lbl" style="margin-top:6px">{{ a.n_numeriques }} num. · {{ a.n_categorielles }} cat.</div></div>
+      <div><div class="big">{{ a.pct_manquants }}<span style="font-size:.5em">%</span></div><div class="lbl" style="margin-top:8px">Valeurs manquantes</div></div>
+      <div><div class="big">{{ a.n_doublons }}</div><div class="lbl" style="margin-top:8px">Doublons</div></div>
+    </div>
+
+    <div class="cols-8-4" style="margin-bottom:var(--s6)">
+      <div>
+        {% if a.alertes %}
+        <div class="notice"><b>{{ a.alertes|length }} point(s) d'attention</b>
+          <ul>{% for al in a.alertes %}<li>{{ al }}</li>{% endfor %}</ul></div>
+        {% else %}
+        <div class="notice" style="border-color:var(--good);background:#E3F0E7">Aucun problème détecté : toutes les colonnes sont exploitables.</div>
+        {% endif %}
+      </div>
+      {% if a.qualite %}
+      <div class="divider-v" style="padding-left:var(--s5)">
+        <div class="lbl">Indice de qualité</div>
+        <div style="display:flex;align-items:baseline;gap:8px;margin:6px 0 14px"><span class="big">{{ a.qualite.score }}</span><span class="mute n">/ 100</span></div>
+        <div class="lbl">Complétude · {{ a.qualite.completude }}%</div><div class="meter thin" style="margin:4px 0 10px"><b style="width:{{ a.qualite.completude }}%"></b></div>
+        <div class="lbl">Unicité · {{ a.qualite.unicite }}%</div><div class="meter thin" style="margin:4px 0 10px"><b style="width:{{ a.qualite.unicite }}%"></b></div>
+        <div class="lbl">Colonnes exploitables · {{ a.qualite.exploitables }}%</div><div class="meter thin" style="margin-top:4px"><b style="width:{{ a.qualite.exploitables }}%"></b></div>
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="sec-h" style="border-top:1px solid var(--ink);padding-top:var(--s5)"><span class="no">A</span><h2>Colonnes et distributions</h2><span class="aside lbl">Cliquez une colonne pour l'inspecter</span></div>
+    <div class="cols-8-4" style="margin-bottom:var(--s7)">
+      <div class="scroll">
+        <table class="tbl compact">
+          <thead><tr><th>Colonne</th><th>Distribution</th><th class="num">Manq.</th><th class="num">Dist.</th><th class="num">Min</th><th class="num">Moy.</th><th class="num">Max</th></tr></thead>
+          <tbody>
+          {% for c in a.colonnes %}
+            <tr class="colrow clickable" data-col="{{ c.nom }}">
+              <td><span class="glyph {% if c.type != 'numérique' %}cat{% endif %}" title="{{ c.type }}">{% if c.type == 'numérique' %}#{% else %}A{% endif %}</span>{{ c.nom }}</td>
+              <td><span data-spark="{{ c.nom }}" class="mute"></span></td>
+              <td class="num">{% if c.manquants %}<span style="color:var(--warn)">{{ c.pct_manquants }}%</span>{% else %}<span class="mute">0</span>{% endif %}</td>
+              <td class="num">{{ c.uniques }}</td>
+              <td class="num">{{ c.min|default_if_none:"" }}</td><td class="num">{{ c.moyenne|default_if_none:"" }}</td><td class="num">{{ c.max|default_if_none:"" }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <aside class="inspector dark" aria-live="polite">
+        <div class="lbl">Inspecteur</div>
+        <h3 class="display" id="insp-name" style="font-size:26px;margin:6px 0 2px;word-break:break-word"></h3>
+        <div class="lbl" id="insp-type" style="margin-bottom:16px"></div>
+        <div id="insp-chart" style="min-height:60px"></div>
+        <div class="stat" id="insp-stats"></div>
+      </aside>
+    </div>
+
+    <div class="sec-h" style="border-top:1px solid var(--ink);padding-top:var(--s5)"><span class="no">B</span><h2>Corrélations</h2><span class="aside lbl">Variables numériques · Pearson</span></div>
+    {% if a.correlation.colonnes|length >= 2 %}
+    <div class="cols-2" style="margin-bottom:var(--s7);align-items:start">
+      <div id="heat" aria-label="Matrice de corrélation"></div>
+      <div>
+        <div class="lbl" style="margin-bottom:10px">Paires les plus liées</div>
+        <table class="tbl compact"><tbody>
+          {% for x, y, r in a.correlation.paires %}
+          <tr><td>{{ x }} <span class="mute">×</span> {{ y }}</td><td class="num {% if r > 0.8 or r < -0.8 %}best{% endif %}">{{ r|floatformat:2 }}</td></tr>
+          {% endfor %}
+        </tbody></table>
+        <p class="mute" style="margin-top:12px;font-size:12.5px">Vermillon : corrélation positive. Noir : négative. Une corrélation supérieure à 0,8 en valeur absolue signale des variables redondantes.</p>
+      </div>
+    </div>
+    {% else %}
+    <div class="empty" style="margin-bottom:var(--s7)">Il faut au moins deux colonnes numériques pour calculer des corrélations.</div>
+    {% endif %}
+
+    <div class="sec-h" style="border-top:1px solid var(--ink);padding-top:var(--s5)"><span class="no">C</span><h2>Aperçu</h2><span class="aside lbl">10 premières lignes</span></div>
+    <div class="scroll" style="margin-bottom:var(--s5)"><table class="tbl compact">
+      <thead><tr>{% for c in a.apercu.colonnes %}<th>{{ c }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for l in a.apercu.lignes %}<tr>{% for v in l %}<td class="n">{{ v }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+    </table></div>
+    <button type="button" class="btn btn-ink" data-goto="preparation">Passer à la préparation →</button>
+  </section>
+
+  <form method="post" id="exp">
+  {% csrf_token %}
+  <input type="hidden" name="inclure_marker" value="1">
+
+  <!-- ================= 02 PRÉPARATION ================= -->
+  <section class="pane" id="preparation" role="tabpanel">
+    <div class="cols-7-5">
+      <div>
+        <div class="sec-h"><span class="no">A</span><h2>Traitements</h2></div>
+        <div class="cols-2" style="gap:var(--s5)">
+          <div class="field"><label for="num_impute">Valeurs manquantes · numériques</label>
+            <select name="num_impute" id="num_impute"><option value="median">Médiane</option><option value="mean">Moyenne</option><option value="most_frequent">Valeur la plus fréquente</option></select></div>
+          <div class="field"><label for="scaling">Normalisation</label>
+            <select name="scaling" id="scaling"><option value="standard">StandardScaler (moyenne 0, écart-type 1)</option><option value="minmax">MinMaxScaler (0 à 1)</option><option value="none">Aucune</option></select></div>
+          <div class="field"><label for="encodage">Encodage des catégories</label>
+            <select name="encodage" id="encodage"><option value="onehot">One-Hot (colonnes 0/1)</option><option value="ordinal">Ordinal (entiers)</option></select></div>
+          <div class="field"><label>Doublons</label>
+            <label style="display:flex;gap:10px;align-items:center;padding:9px 0;text-transform:none;letter-spacing:0;font:14px var(--f-ui);color:var(--ink)"><input type="checkbox" name="dedup" checked> Supprimer les lignes identiques ({{ a.n_doublons }})</label></div>
+        </div>
+        <p class="mute" style="margin-top:14px;font-size:12.5px">Les valeurs manquantes catégorielles sont toujours remplacées par la valeur la plus fréquente. Tout est appris sur le jeu d'entraînement puis ré-appliqué tel quel aux nouvelles données.</p>
+
+        <div class="sec-h" style="margin-top:var(--s6)"><span class="no">B</span><h2>Sélection des variables</h2>
+          <span class="aside"><button type="button" class="btn btn-sm btn-ghost" id="feat-all">Tout</button> <button type="button" class="btn btn-sm btn-ghost" id="feat-none">Aucune</button></span></div>
+        <div class="scroll" style="max-height:360px;overflow-y:auto;border-top:1px solid var(--ink)">
+          <table class="tbl compact"><tbody>
+          {% for c in a.colonnes %}
+            <tr class="feat" data-col="{{ c.nom }}">
+              <td style="width:30px;padding-left:4px"><input type="checkbox" name="inclure" value="{{ c.nom }}" checked aria-label="Utiliser {{ c.nom }}"></td>
+              <td><span class="glyph {% if c.type != 'numérique' %}cat{% endif %}">{% if c.type == 'numérique' %}#{% else %}A{% endif %}</span>{{ c.nom }}</td>
+              <td class="n mute">{{ c.uniques }} val.</td>
+              <td class="n mute">{% if c.manquants %}{{ c.pct_manquants }}% manq.{% endif %}</td>
+              <td class="lbl ft"></td>
+            </tr>
+          {% endfor %}
+          </tbody></table>
+        </div>
+      </div>
+
+      <div class="dark" style="padding:var(--s5);align-self:start">
+        <div class="lbl">Protocole · aperçu en direct</div>
+        <h3 class="display" style="font-size:24px;margin:6px 0 20px">Ce qui sera appliqué</h3>
+        <ol class="trace" id="plan" style="padding-left:20px"></ol>
+        <p class="mute" style="margin-top:16px;font-size:12px">Les chiffres sont calculés sur votre fichier. Le rapport définitif, avec les valeurs réelles, sera conservé avec l'expérience.</p>
+      </div>
+    </div>
+    <div style="margin-top:var(--s6)"><button type="button" class="btn btn-ink" data-goto="experience">Configurer l'expérience →</button></div>
+  </section>
+
+  <!-- ================= 03 EXPÉRIENCE ================= -->
+  <section class="pane" id="experience" role="tabpanel">
+    <div class="cols-7-5">
+      <div>
+        <div class="sec-h"><span class="no">A</span><h2>Cible et problème</h2></div>
+        <div class="cols-2" style="gap:var(--s5)">
+          <div class="field"><label for="cible">Colonne à prédire</label>
+            <select name="cible" id="cible">{% for c in cols %}<option value="{{ c }}" {% if c == default_target %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></div>
+          <div class="field"><label for="tache">Type de problème</label>
+            <select name="tache" id="tache"><option value="auto">Détection automatique</option><option value="classification">Classification</option><option value="regression">Régression</option></select></div>
+        </div>
+        <div style="margin-top:var(--s5);display:flex;align-items:baseline;gap:12px;flex-wrap:wrap">
+          <span class="lbl">Détecté</span><span class="chip ac" id="t-task"></span><span class="mute hidden" id="t-auto" style="font-size:12.5px">d'après les valeurs de « <span id="t-name"></span> »</span>
+        </div>
+        <div id="t-chart" style="margin-top:var(--s4)"></div>
+        <div class="notice hidden" id="t-warn" style="margin-top:12px"></div>
+
+        <div class="sec-h" style="margin-top:var(--s6)"><span class="no">B</span><h2>Découpage</h2></div>
+        <div class="field"><label for="test_size">Jeu de test : <b id="tv" style="color:var(--ink)">20</b> %</label>
+          <input type="range" name="test_size" id="test_size" min="10" max="40" step="5" value="20"></div>
+      </div>
+
+      <div class="dark" style="padding:var(--s5);align-self:start">
+        <div class="lbl">Rappel des métriques</div>
+        <div data-task-only="classification" style="margin-top:12px">
+          <p>Classification : <b>accuracy</b>, <b>précision</b>, <b>rappel</b>, <b>F1</b>, matrice de confusion, courbe <b>ROC</b> et <b>AUC</b>.</p>
+          <p class="mute" style="margin-top:8px;font-size:12.5px">Le classement des modèles repose sur le F1-score pondéré.</p>
+        </div>
+        <div data-task-only="regression" class="hidden" style="margin-top:12px">
+          <p>Régression : <b>MAE</b>, <b>MSE</b>, <b>RMSE</b>, <b>R²</b> et nuage prédit contre réel.</p>
+          <p class="mute" style="margin-top:8px;font-size:12.5px">Le classement des modèles repose sur le R².</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="sec-h" style="margin-top:var(--s7);border-top:1px solid var(--ink);padding-top:var(--s5)"><span class="no">C</span><h2>Algorithmes</h2>
+      <span class="aside"><button type="button" class="btn btn-sm btn-ghost" id="sel-all">Tous</button> <button type="button" class="btn btn-sm btn-ghost" id="sel-none">Aucun</button></span></div>
+    <div class="algos">
+      {% for al in algos %}
+      <div class="algo {% if al.key != 'svm' %}sel{% endif %}">
+        <label>
+          <input type="checkbox" name="algos" value="{{ al.key }}" {% if al.key != 'svm' %}checked{% endif %}>
+          <span class="gl">{% include 'automl/_glyph.html' with key=al.key %}</span>
+          <span>
+            <span class="name nm" data-c="{{ al.nom_c }}" data-r="{{ al.nom_r }}">{{ al.nom_c }}</span><br>
+            <span class="mute" style="font-size:12.5px">{{ al.desc }}</span>
+          </span>
+          <span class="traits">
+            <span><span class="lbl">Vitesse</span><span class="dots">{% if al.vitesse >= 1 %}●{% else %}<i>○</i>{% endif %}{% if al.vitesse >= 2 %}●{% else %}<i>○</i>{% endif %}{% if al.vitesse >= 3 %}●{% else %}<i>○</i>{% endif %}{% if al.vitesse >= 4 %}●{% else %}<i>○</i>{% endif %}</span></span>
+            <span><span class="lbl">Lisibilité</span><span class="dots">{% if al.lisibilite >= 1 %}●{% else %}<i>○</i>{% endif %}{% if al.lisibilite >= 2 %}●{% else %}<i>○</i>{% endif %}{% if al.lisibilite >= 3 %}●{% else %}<i>○</i>{% endif %}{% if al.lisibilite >= 4 %}●{% else %}<i>○</i>{% endif %}</span></span>
+            <span><span class="lbl">Puissance</span><span class="dots">{% if al.puissance >= 1 %}●{% else %}<i>○</i>{% endif %}{% if al.puissance >= 2 %}●{% else %}<i>○</i>{% endif %}{% if al.puissance >= 3 %}●{% else %}<i>○</i>{% endif %}{% if al.puissance >= 4 %}●{% else %}<i>○</i>{% endif %}</span></span>
+          </span>
+          <span class="tick"><svg viewBox="0 0 12 12"><path d="M2 6.5 L5 9.5 L10 3"/></svg></span>
+        </label>
+        {% if al.params %}
+        <div class="hp"><span class="lbl">Hyperparamètres · laissez vide pour la valeur par défaut</span>
+          <div class="row">
+            {% for p in al.params %}
+            <div class="field" {% if p.tasks %}data-hp-task="{{ p.tasks.0 }}"{% endif %}><label for="hp_{{ al.key }}_{{ p.name }}">{{ p.label }}</label>
+              <input type="number" id="hp_{{ al.key }}_{{ p.name }}" name="hp_{{ al.key }}_{{ p.name }}" min="{{ p.min }}" max="{{ p.max }}" step="{% if p.kind == 'int' %}1{% else %}any{% endif %}" placeholder="{% if p.default is None %}aucune limite{% else %}{{ p.default }}{% endif %}"></div>
+            {% endfor %}
+          </div>
+        </div>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+
+    {% if runs %}
+    <div class="sec-h" style="margin-top:var(--s7)"><span class="no">D</span><h2>Historique des expériences</h2></div>
+    <table class="tbl compact"><tbody>
+      {% for r in runs %}<tr class="clickable" onclick="location.href='{% url 'run' r.id %}'"><td><a class="linkish" href="{% url 'run' r.id %}">Cible <b>{{ r.cible }}</b></a></td><td><span class="chip">{{ r.tache }}</span></td><td class="n mute">{{ r.cree_le|date:"d/m/Y H:i" }}</td></tr>{% endfor %}
+    </tbody></table>
+    {% endif %}
+  </section>
+  </form>
+
+  <div class="runbar" id="runbar">
+    <div class="wrap">
+      <div class="kv"><span class="lbl">Cible</span><b id="rb-target">–</b></div>
+      <div class="kv"><span class="lbl">Problème</span><b id="rb-task">–</b></div>
+      <div class="kv"><span class="lbl">Algorithmes</span><b id="rb-algos">–</b></div>
+      <div class="kv"><span class="lbl">Train / test</span><b id="rb-split">–</b></div>
+      <div class="go"><button class="btn btn-accent btn-lg" id="rb-go" type="submit" form="exp">Lancer l'expérience →</button></div>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="overlay" role="alertdialog" aria-live="assertive" aria-label="Entraînement en cours">
+  <div class="box">
+    <div class="lbl">Expérience en cours</div>
+    <div class="timer" id="ov-time" style="margin-top:10px">00:00</div>
+    <div class="tick-bar"><b></b></div>
+    <p>Le serveur prépare les données puis entraîne chaque modèle l'un après l'autre. Cette page s'ouvrira sur les résultats dès la fin.</p>
+    <ul id="ov-algos"></ul>
+  </div>
+</div>
+{{ a|json_script:"analysis" }}
+{% endblock %}

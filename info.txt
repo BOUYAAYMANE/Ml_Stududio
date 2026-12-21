@@ -1,0 +1,3 @@
+AutoML (Automated Machine Learning, apprentissage automatique automatisé) désigne l'ensemble 
+des techniques qui automatisent les étapes répétitives de la création d'un modèle de Machine Learning,
+pour qu'on n'ait pas à les programmer à la main à chaque projet.
